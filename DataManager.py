@@ -310,6 +310,7 @@ if __name__ == '__main__':
     o = ["AxB", "A+C", "B+C", "C\u00d7A"]
     result = dm.fetchAnswerRank_(q, o)
 
+
 ##    if result:
 ##        print("Best Match Question:", result["question"])
 ##        print("Options:", result["options"])
