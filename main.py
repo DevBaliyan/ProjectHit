@@ -24,6 +24,13 @@ from google import genai
 from google.genai import types
 # from types import MethodType
 
+class OptionFetchError(Exception):
+    """Exception raised when unable to fetch options from the page"""
+
+    def __init__(self, message="Error occurred while fetching options from the page"):
+        self.message = message
+        super().__init__(self.message)
+
 
 def hsh(img: Image.Image) -> str:
     buf = BytesIO()
@@ -171,18 +178,97 @@ Rules:
 # Lower Case Comparison might interfere with hashing.
 class Attempter:
     def __init__(self, driver):
-        self.rank = 1
+        self.rank = 30 #change #test
         self.driver = driver
         self.searchQuery = []
 
+    def attempt_(self, test=''):
+        WebDriverWait(self.driver, 10).until(
+            EC.presence_of_element_located(
+                (By.XPATH,
+                 '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr[2]/td[3]')
+            )
+        )
+        sleep(1)
+        if test == -1:
+            testPaths = self.driver.find_elements(By.LINK_TEXT, 'Resume Test') or self.driver.find_elements(By.LINK_TEXT, 'Start Now')
+            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
+            sleep(1)
+
+            if not testPaths:
+                return
+
+            testPaths[0].click()
+            testName = WebDriverWait(self.driver, 10).until(
+                EC.presence_of_element_located((By.XPATH, '//*[@id="firstpage"]/table/tbody/tr[1]/td/table/tbody/tr/td[2]'))).text
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.LINK_TEXT, 'Next >>'))).click()
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.ID, 'disclaimer'))).click()
+            driver.find_element(By.NAME, 'start').click()
+
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
+            sleep(0.5)
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
+            WebDriverWait(self.driver, 5).until(
+                lambda d: d.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0")
+            )
+
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.CLASS_NAME, 'current_qno')))
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.ID, 'floatingWindow'))).click()
+
+            self.attempt(testName)
+            sleep(0.5)
+            input('Continue- ')
+            self.attempt_(-1)
+
+
+        tests = self.driver.find_elements(By.XPATH,
+                                          '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr/td[1]')
+        testPaths = self.driver.find_elements(By.XPATH,
+                                              '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr/td[3]')
+        tests.pop(0)
+        testPaths.pop(0)
+        tests = list(map(lambda el: el.text, tests))
+        status = list(map(lambda el: el.text, testPaths))
+
+        if isinstance(test, str):
+            test = tests.index(test)
+            if 'Start Now' == status[test].strip():
+                pass
+            elif 'Resume' == status[test].strip():
+                pass
+            elif status[test].strip() == 'Result & Analysis':
+                print('Test Already Completed')
+            else:
+                raise Exception(f"Test {test} not found!")
+
+
+        elif isinstance(test, int):
+            if status[test] == 'Start Now':
+                testPaths[test].find_element(By.TAG_NAME, 'a').click()
+                print('Starting- ')
+            elif status[test] == 'Resume':
+                testPaths[test].find_element(By.TAG_NAME, 'a').click()
+                print('Resuming- ')
+            elif status[test] == 'Result & Analysis':
+                print('Test Already Completed')
+            else:
+                print('Issue with Test')
+        return
+
+
     def attempt(self, tn):
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
-        dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
         totalQues = len(quesList)
 
         while True:
             if self.rank > totalQues:
-                break
+                self.rank = 1
+                driver.find_element(By.ID, 'activator').click()
+                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.NAME, 'rd'))).click()
+                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.ID, 'close_confirmed'))) #test
+                print('All QQuestion Completed')
+                return
+
             print(self.rank)
 
             # ---- Fetch Question ----
@@ -268,9 +354,15 @@ class Attempter:
                         opts.append("")
 
             correctRank = dm.fetchAnswerRank_(ques_text, opts) or ds.fetchAnswerRank_(ques_text, opts)
+            sleep(0.5)
 
             if not correctRank:
-                correctRank = s.SingleThinking(self.searchQuery) - 1
+                try:
+                    correctRank = s.SingleThinking(self.searchQuery) - 1
+                except genai.errors.ClientError as e:
+                    print(e)
+                    input('Continue ? ')
+
                 ds.addQuestionFromSummary(ques_text, opts, opts[correctRank], tn, tn)
                 print('Added- ', self.searchQuery, correctRank)
                 #return # test #temp
@@ -354,6 +446,7 @@ class Fetch:
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
         totalQues = len(quesList)
+        self.rank = 100 #change #test
 
         while True:
             if self.rank > totalQues:
@@ -420,11 +513,10 @@ class Fetch:
                         # self.searchQuery.append(img)
                         hash_val = hsh(img)
                         opts.append(f"<imgd>{hash_val}</imgd>")
-                    except:
+                    except Exception as e:
                         print("Issue With Options;")
                         opts.append("")
-                        return
-
+                        raise OptionFetchError(f"Failed to fetch option at rank {self.rank}: {str(e)}")
 
             sleep(0.5)
 
@@ -470,6 +562,12 @@ class Navigator:
         self.driver = driver
         self.currentTest = 0
     def Login(self):
+        WebDriverWait(self.driver, 15).until(
+            lambda d: d.execute_script("return document.readyState === 'complete'")
+        )
+        WebDriverWait(self.driver, 15).until(
+            lambda d: d.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0")
+        )
         try:
             elementWait.WaitForElement(self.driver, By.XPATH, '//*[@id="pageid-1"]/header/div/div/div[3]/ul/li[1]/a', message='160').click()
             sleep(1)
@@ -551,24 +649,23 @@ options = uc.ChromeOptions()  # .add_experimental_option("excludeSwitches", ["en
 # options.add_experimental_option("excludeSwitches", ["enable-automation", "enable-logging"])
 options.add_argument("--start-maximized")
 options.add_argument("--disable-popup-blocking")
-options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp")  # Error if the directory is corrupt
+options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\ChromeDev")  #"DevExp") # Error if the directory is corrupt
 
 
 # Reattach to the existing browser
 driver = uc.Chrome(options=options)#, headless=True)
 print("Navigating to the test page...")
 driver.get("https://www.hitbullseye.com/")
-dm = Data.DataManager('Hitbull_Latest.db')
-ds = Data.DataManager('HitbullSearch.db')
+dm = Data.DataManager('Hitbull_.db')
+ds = Data.DataManager('Test-1-100Accuracy')
 
 navigator = Navigator(driver)
 fetch = Fetch(driver)
+attempt = Attempter(driver)
 
 print("Here-? ")
-input()
 
 navigator.Login()
-# navigator.openTestSummary()
 
 
 # Search Object
