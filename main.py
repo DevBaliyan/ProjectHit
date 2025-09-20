@@ -273,7 +273,7 @@ class Attempter:
                 correctRank = s.SingleThinking(self.searchQuery) - 1
                 ds.addQuestionFromSummary(ques_text, opts, opts[correctRank], tn, tn)
                 print('Added- ', self.searchQuery, correctRank)
-                #return  # test #temp
+                #return # test #temp
 
             self.searchQuery.clear()  # Test Again Accuracy 17/30
 
@@ -555,7 +555,7 @@ options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp")  # E
 
 
 # Reattach to the existing browser
-driver = uc.Chrome(options=options, headless=True)
+driver = uc.Chrome(options=options)#, headless=True)
 print("Navigating to the test page...")
 driver.get("https://www.hitbullseye.com/")
 dm = Data.DataManager('Hitbull_Latest.db')
