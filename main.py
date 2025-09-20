@@ -99,7 +99,7 @@ class Search:
 
         generate_content_config = types.GenerateContentConfig(
             temperature=0.5,
-            thinking_config=types.ThinkingConfig(thinking_budget=8000),
+            thinking_config=types.ThinkingConfig(thinking_budget=10000),
             # test Previous value 8000, working exceptional but slow.
             response_mime_type="application/json",
             response_schema=genai.types.Schema(
@@ -178,12 +178,12 @@ Rules:
 # Lower Case Comparison might interfere with hashing.
 class Attempter:
     def __init__(self, driver):
-        self.rank = 30 #change #test
+        self.rank = 1
         self.driver = driver
         self.searchQuery = []
 
-    def attempt_(self, test=''):
-        WebDriverWait(self.driver, 10).until(
+    def attempt_(self, test):
+        WebDriverWait(self.driver, 20).until(
             EC.presence_of_element_located(
                 (By.XPATH,
                  '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr[2]/td[3]')
@@ -192,7 +192,7 @@ class Attempter:
         sleep(1)
         if test == -1:
             testPaths = self.driver.find_elements(By.LINK_TEXT, 'Resume Test') or self.driver.find_elements(By.LINK_TEXT, 'Start Now')
-            driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
             sleep(1)
 
             if not testPaths:
@@ -203,7 +203,7 @@ class Attempter:
                 EC.presence_of_element_located((By.XPATH, '//*[@id="firstpage"]/table/tbody/tr[1]/td/table/tbody/tr/td[2]'))).text
             WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.LINK_TEXT, 'Next >>'))).click()
             WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.ID, 'disclaimer'))).click()
-            driver.find_element(By.NAME, 'start').click()
+            self.driver.find_element(By.NAME, 'start').click()
 
             print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
             sleep(0.5)
@@ -217,7 +217,7 @@ class Attempter:
 
             self.attempt(testName)
             sleep(0.5)
-            input('Continue- ')
+            #input('Continue- ') #test
             self.attempt_(-1)
 
 
@@ -257,15 +257,21 @@ class Attempter:
 
 
     def attempt(self, tn):
+
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         totalQues = len(quesList)
 
         while True:
+
+            self.searchQuery.clear()
+
             if self.rank > totalQues:
                 self.rank = 1
-                driver.find_element(By.ID, 'activator').click()
-                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.NAME, 'rd'))).click()
-                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.ID, 'close_confirmed'))) #test
+                self.driver.find_element(By.ID, 'activator').click()
+                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.NAME, 'rd')))
+                sleep(0.25)
+                self.driver.find_element(By.NAME, 'rd').click()
+                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.ID, 'close_confirmed'))).click()
                 print('All QQuestion Completed')
                 return
 
@@ -320,14 +326,14 @@ class Attempter:
             opts = []
             self.searchQuery.append("Options: ")
 
-            for el in tables:
+            for optionIndex, el in enumerate(tables):
                 txt = el.text.strip()
                 if txt:
-                    self.searchQuery.append(f"Option Text: {txt}")
+                    self.searchQuery.append(f"Option {optionIndex+1}: {txt}")
                     # Option text, but may also contain inline images
                     option_imgs = el.find_elements(By.TAG_NAME, "img")
                     if option_imgs:
-                        self.searchQuery.append("Option Context Images: ")
+                        self.searchQuery.append(f"Option {optionIndex+1} Context Images: ")
                     for oimg in option_imgs:
                         try:
                             src = oimg.get_attribute("src")
@@ -338,6 +344,7 @@ class Attempter:
                             txt += f" <imgd>{hash_val}</imgd>"
                         except Exception as e:
                             print("Error hashing option image:", e)
+                            raise OptionFetchError(f"Failed to fetch option at 343 {self.rank}: {str(e)}")
                     opts.append(txt)
                 else:
                     # Option is only an image
@@ -356,30 +363,37 @@ class Attempter:
             correctRank = dm.fetchAnswerRank_(ques_text, opts) or ds.fetchAnswerRank_(ques_text, opts)
             sleep(0.5)
 
-            if not correctRank:
+            if correctRank is None:
+                testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #active_section
                 try:
                     correctRank = s.SingleThinking(self.searchQuery) - 1
+                    if correctRank > len(tables) - 1:
+                        self.searchQuery.insert(0, 'REMEMBER YOU MUST ONLY RETURN RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Each Option Start with Option followed by rank')
+                        correctRank = s.SingleThinking(self.searchQuery) - 1
+                        if correctRank > len(tables) - 1:
+                            print('Trying If any element matches the rank;- ')
+                            correctRank = correctRank + 1
+                            correctRank = opts.index(correctRank)
+                            if correctRank > len(tables) - 1:
+                                raise IndexError #change #update
+
+
                 except genai.errors.ClientError as e:
                     print(e)
                     input('Continue ? ')
-
-                ds.addQuestionFromSummary(ques_text, opts, opts[correctRank], tn, tn)
+                    correctRank = s.SingleThinking(self.searchQuery) - 1
+                ds.addQuestionFromSummary(ques_text, opts, opts[correctRank], testName, testName)
                 print('Added- ', self.searchQuery, correctRank)
-                #return # test #temp
+                # return # test #temp
 
-            self.searchQuery.clear()  # Test Again Accuracy 17/30
 
             tables[correctRank].find_element(By.NAME, f'radio_{self.rank}').click()
-            print(correctRank)  # change #testing
 
             sleep(0.5)
             # ---- Save Data ----
             elementWait.WaitForElement(
                 self.driver, By.LINK_TEXT, 'Save & Next', message='134'
             ).click()
-
-            active_section = driver.find_element('css selector', 'a.section_change.active').text
-            testName = tn + ' ' + active_section
 
             sleep(0.5)
             self.rank += 1
@@ -446,7 +460,7 @@ class Fetch:
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
         totalQues = len(quesList)
-        self.rank = 100 #change #test
+        self.rank = 1
 
         while True:
             if self.rank > totalQues:
@@ -561,7 +575,7 @@ class Navigator:
     def __init__(self, driver):
         self.driver = driver
         self.currentTest = 0
-    def Login(self):
+    def Login(self, user, pwd):
         WebDriverWait(self.driver, 15).until(
             lambda d: d.execute_script("return document.readyState === 'complete'")
         )
@@ -571,7 +585,7 @@ class Navigator:
         try:
             elementWait.WaitForElement(self.driver, By.XPATH, '//*[@id="pageid-1"]/header/div/div/div[3]/ul/li[1]/a', message='160').click()
             sleep(1)
-            self.driver.find_element(By.NAME, "username").send_keys('100029776\tMani@123\n')
+            self.driver.find_element(By.NAME, "username").send_keys(f'{user}\t{pwd}\n')
             print('Entered')
             sleep(5)
         except:
@@ -649,15 +663,15 @@ options = uc.ChromeOptions()  # .add_experimental_option("excludeSwitches", ["en
 # options.add_experimental_option("excludeSwitches", ["enable-automation", "enable-logging"])
 options.add_argument("--start-maximized")
 options.add_argument("--disable-popup-blocking")
-options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\ChromeDev")  #"DevExp") # Error if the directory is corrupt
+options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp") # Error if the directory is corrupt ChromeDev
 
 
 # Reattach to the existing browser
 driver = uc.Chrome(options=options)#, headless=True)
 print("Navigating to the test page...")
 driver.get("https://www.hitbullseye.com/")
-dm = Data.DataManager('Hitbull_.db')
-ds = Data.DataManager('Test-1-100Accuracy')
+dm = Data.DataManager('Hitbull_Latest.db')
+ds = Data.DataManager('Deepak.db')
 
 navigator = Navigator(driver)
 fetch = Fetch(driver)
@@ -665,12 +679,12 @@ attempt = Attempter(driver)
 
 print("Here-? ")
 
-navigator.Login()
+navigator.Login(user='100028132', pwd='Jakhar@123')
 
 
 # Search Object
 s = Search('AIzaSyCpdQ6mbYdoEoJljMeBD6nwoIEMQCvh4W0')
-
+#attempt.attempt_(-1)
 # dm.close()
 input()
 
