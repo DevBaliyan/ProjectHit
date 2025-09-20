@@ -162,13 +162,13 @@ class DataManager:
 
             # Exact duplicate check
             # print(db_options_set, options_set)
-            if db_question.lower() == question.lower() and db_options_set == options_set:
+            if normalise(db_question) == question and set(map(normalise, db_options_set)) == options_set:
                 return False  # , "Exact duplicate found"
 
             # Similarity check with same options
             if db_options_set == options_set:
                 similarity = difflib.SequenceMatcher(None, question.lower(), db_question.lower()).ratio()
-                if similarity > 0.98:
+                if similarity > 0.99:
                     similar_questions.append((db_question, similarity))
 
         if similar_questions:
