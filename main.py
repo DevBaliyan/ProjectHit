@@ -254,6 +254,7 @@ class Attempter:
         self.rank = 1
         self.driver = driver
         self.searchQuery = []
+        self.addedTo_ds = 0
 
     def attempt_(self, test):
         WebDriverWait(self.driver, 20).until(
@@ -351,7 +352,7 @@ class Attempter:
                 print('All QQuestion Completed')
                 return
 
-            print(self.rank)
+            print(self.rank, end='- ')
 
             # ---- Fetch Question ----
             try:
@@ -441,16 +442,16 @@ class Attempter:
 
             correctRank = dm.fetchAnswerRank_(ques_text, opts) or ds.fetchAnswerRank_(ques_text, opts)
             sleep(0.5)
-
-            if correctRank is None:
+            print(correctRank)
+            if not correctRank:
                 testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #active_section
                 try:
                     print('only----', onlyImagesInOptions)
                     correctRank = (s.SingleThinking(self.searchQuery) if not onlyImagesInOptions else \
-                        s.SingleThinking(attempt.searchQuery, 'Options Contain images. Output must be the rank of correct option.')) -1
+                        s.SingleThinking(attempt.searchQuery, 'Options Contain images. Output must be the rank of correct option.'))
                     print('1st Try-', correctRank)
                     #print(s.v1) #test
-                    if correctRank > len(tables) - 1:
+                    if correctRank > len(tables):
                         print('Inside If')
                         while self.searchQuery:
                             print(self.searchQuery[0][:10])
@@ -460,33 +461,35 @@ class Attempter:
                                 print('Broken')
                                 break
 
-                        self.searchQuery.append(f'LLM OUTPUT/RESPONSE: {correctRank + 1}')
+                        self.searchQuery.append(f'LLM OUTPUT/RESPONSE: {correctRank}')
                         print(s.res)
                         correctRank = s.SingleThinking(self.searchQuery,
                                                        'OUTPUT MUST BE THE RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Here I am inputting Options and LLM Response. '
-                                                       'Identify the rank of the Option. Consider ranks starting from 1.')- 1
+                                                       'Identify the rank of the Option. Consider ranks starting from 1.')
                         #? #update #idea I think I can use chat history for a kind of fine-tuned model to return just rank.
                         print('2nd Try-', correctRank)
                         #print(s.res) #test
-                        if correctRank > len(tables) - 1:
+                        if correctRank > len(tables):
                             print('Trying If any element matches the rank;- ')
-                            correctRank = correctRank + 1
                             correctRank = opts.index(str(correctRank))
-                            if correctRank > len(tables) - 1:
+                            if correctRank > len(tables):
                                 raise IndexError #change #update
 
                 #IF API Limit is reached or any similar error from Client Side
                 except genai.errors.ClientError as e:
                     print(e)
                     input('Continue ? ')
-                    correctRank = s.SingleThinking(self.searchQuery) - 1
-                ds.addQuestionFromSummary(ques_text, opts, opts[correctRank], testName, testName)
+                    correctRank = s.SingleThinking(self.searchQuery)
+                correctIndex = correctRank - 1
+                ds.addQuestionFromSummary(ques_text, opts, opts[correctIndex], testName, testName)
+                self.addedTo_ds += 1
                 print('Added- ', self.searchQuery, correctRank)
                 # return # test #temp
 
 
             #select Correct Option by fetching the correct rank from the table
-            tables[correctRank].find_element(By.NAME, f'radio_{self.rank}').click()
+            correctIndex = correctRank - 1
+            tables[correctIndex].find_element(By.NAME, f'radio_{self.rank}').click()
 
             sleep(0.5)
 
@@ -510,57 +513,75 @@ class Fetch:
         self.driver = driver
         self.added = 0
         self.searchQuery = []  # List containing query and supporting data like images.
+        self.currentTestIndex = 0
 
-    def fetchQuesSummaryBySection(self, tn):
-        quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
-        dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
+    def fetch(self, test):
+        WebDriverWait(self.driver, 20).until(
+            EC.presence_of_element_located(
+                (By.XPATH,
+                 '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr[2]/td[3]')
+            )
+        )
+        sleep(1)
+        if test == -1:
+            testPaths = self.driver.find_elements(By.LINK_TEXT, 'Result & Analysis')
 
-        while True:
-            try:
-                quesList[self.rank - 1].click()
-            except:
-                print("BREAK--1")
-                break
+            #Open Test By Clicking on the link
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[self.currentTestIndex])
+            sleep(1)
 
-            print(self.rank)
-            try:
-                ques = self.driver.find_element(By.XPATH, f'//*[@id="qno_{self.rank}"]/table/tbody/tr[1]').text
-            except:
-                ques = self.driver.find_element(By.XPATH,
-                                                f'//*[@id="qno_{self.rank}"]/table/tr/td[2]/div/div[1]/table').text
+            if self.currentTestIndex > 9 or self.currentTestIndex > len(testPaths) - 1:
+                return
 
-            finally:
-                parent_div = self.driver.find_element(By.ID, f'answer_area_{self.rank}')
-                tables = parent_div.find_elements(By.TAG_NAME, "table")
+            testPaths[self.currentTestIndex].click()
 
-                opts = []
-                for el in tables:
-                    txt = el.text.strip()
-                    if txt:
-                        opts.append(txt)
-                    else:
-                        # fallback → try to fetch <img src>
-                        try:
-                            img = el.find_element(By.TAG_NAME, "img")
-                            opts.append(img.get_attribute("src"))
-                        except:
-                            opts.append("")  # if even img not found
-                sleep(0.5)
-                ans_letter = self.driver.find_element(By.ID, f"correct_answer_span_{self.rank}").text
-                ans = opts[dic[ans_letter]]
+            #Insert Logic to switch Tabs
 
-            print(ans, end=' ')  # ques, opts,
-            print(tn)
-            if dm.addQuestionFromSummary(ques, opts, ans, tn, tn):
-                self.added += 1
-                print("Added")
-            else:
-                UpdateFile(f'{tn}.csv', f"{tn},'{ques}',{opts},{ans}\n")
+
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
             sleep(0.5)
-            self.rank += 1
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
+            WebDriverWait(self.driver, 5).until(
+                lambda d: d.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0")
+            )
+            testName = ''
+            for i in range(50):
+                testName = elementWait.WaitForElement(self.driver, By.XPATH,
+                                                      '//*[@id="content"]/div/app-result-analysis/div/div[1]/h1',
+                                                      message='193').text
+                if testName:
+                    break
+                sleep(0.5)
+            else:
+                raise Exception("Test Name not found")
+
+            sleep(1)
+            driver.execute_script("window.scrollTo(0, 0);")
+            elementWait.WaitForElement(self.driver, By.XPATH,
+                                       '//*[@id="content"]/div/app-result-analysis/div/div[2]/div/div[2]/div[1]/div/div[1]/a',
+                                       message='197').click()
+            sleep(2)
+
+            # Summary Opens in a new Tab. Refresh the current tab to improve Efficiency
+            driver.back()
+
+            # Switch to Summary tab and open summary and finally fetch the summary
+            driver.switch_to.window(driver.window_handles[-1])
+            elementWait.WaitForElement(driver, By.XPATH,
+                                       '/html/body/table/tbody/tr/td/form/table/tbody/tr[1]/td/table/tbody/tr/td/div[3]/div[2]/input',
+                                       message='201').click()
+            elementWait.WaitForElement(driver, By.XPATH, '//*[@id="qno_1"]/table/tbody/tr[1]/td', message='202')
+            # fetch.navigateSections(testName) #Currently Using AAlternate method
+            fetch.fetchSummary_(testName)
+
+            driver.switch_to.window(driver.window_handles[0])
+            self.currentTestIndex += 1
+
+            #input('Continue- ') #test
+            self.fetch(-1)
 
 
-    def fetchSummary_(self, tn):
+    def fetchSummary(self, tn):
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
         totalQues = len(quesList)
@@ -664,6 +685,120 @@ class Fetch:
             sleep(0.5)
             self.rank += 1
 
+    def fetchSummary_(self, tn):
+
+        quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
+        dic = {'A': 0, 'B': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5, 'G': 6, 'H': 7}
+        totalQues = len(quesList)
+
+        while True:
+
+            self.searchQuery.clear()
+
+            if self.rank > totalQues:
+                self.rank = 1
+                self.driver.find_element(By.ID, 'activator').click()
+                sleep(1.55)
+                WebDriverWait(self.driver, 10).until(EC.element_to_be_clickable((By.ID, 'close_confirmed'))).click()
+                print('All QQuestion Completed')
+                return
+
+            print(self.rank, end='- ')
+
+            # ---- Fetch Question ----
+            try:
+                ques_el = self.driver.find_element(By.XPATH, f'//*[@id="qno_{self.rank}"]/table/tbody/tr[1]')
+            except NoSuchElementException:
+                ques_el = self.driver.find_element(By.XPATH,
+                                                   f'//*[@id="qno_{self.rank}"]/table/tr/td[2]/div/div[1]/table')
+
+            ques_text = ques_el.text.strip()
+            # self.searchQuery.append(ques_text)
+
+            # Handle question images (if any)
+            ques_imgs = ques_el.find_elements(By.TAG_NAME, "img")
+            # if ques_imgs:
+            # self.searchQuery.append(f"Question Context Images: ")
+            for qimg in ques_imgs:
+                try:
+                    src = qimg.get_attribute("src")
+                    img_bytes = requests.get(src).content
+                    img = Image.open(BytesIO(img_bytes))
+                    # self.searchQuery.append(img)
+                    hash_val = hsh(img)
+                    ques_text += f" <imgd>{hash_val}</imgd>"
+                except Exception as e:
+                    print("Error hashing question image:", e)
+
+            # ---- Fetch Options ----
+            parent_div = self.driver.find_element(By.ID, f'answer_area_{self.rank}')
+            tables = parent_div.find_elements(By.TAG_NAME, "table")
+            opts = []
+            # self.searchQuery.append("Options: ")
+
+            for el in tables:
+                txt = el.text.strip()
+                if txt:
+                    # self.searchQuery.append(f"Option Text: {txt}")
+                    # Option text, but may also contain inline images
+                    option_imgs = el.find_elements(By.TAG_NAME, "img")
+                    # if option_imgs:
+                    # self.searchQuery.append("Option Context Images: ")
+                    for oimg in option_imgs:
+                        try:
+                            src = oimg.get_attribute("src")
+                            img_bytes = requests.get(src).content
+                            img = Image.open(BytesIO(img_bytes))
+                            # self.searchQuery.append(img)
+                            hash_val = hsh(img)
+                            txt += f" <imgd>{hash_val}</imgd>"
+                        except Exception as e:
+                            print("Error hashing option image:", e)
+                    opts.append(txt)
+                else:
+                    # Option is only an image
+                    try:
+                        img = el.find_element(By.TAG_NAME, "img")
+                        src = img.get_attribute("src")
+                        img_bytes = requests.get(src).content
+                        img = Image.open(BytesIO(img_bytes))
+                        # self.searchQuery.append(img)
+                        hash_val = hsh(img)
+                        opts.append(f"<imgd>{hash_val}</imgd>")
+                    except Exception as e:
+                        print("Issue With Options;")
+                        opts.append("")
+                        raise OptionFetchError(f"Failed to fetch option at rank {self.rank}: {str(e)}")
+
+            sleep(0.5)
+
+            # ---- Fetch Correct Answer Wait if not visible ----
+            while not self.driver.find_element(By.ID, f"correct_answer_span_{self.rank}").text:
+                sleep(0.5)
+            ans_letter = self.driver.find_element(By.ID, f"correct_answer_span_{self.rank}").text
+            ans = opts[dic[ans_letter]]
+
+            # ---- Save Data ----
+            elementWait.WaitForElement(
+                self.driver, By.XPATH, '/html/body/div[3]/div[2]/div[3]/span/a', message='134'
+            ).click()
+
+            print(ans, end=' ')
+            active_section = driver.find_element('css selector', 'a.section_change.active').text
+            testName = tn + ' ' + active_section
+            print(testName)
+
+            if dm.addQuestionFromSummary(ques_text, opts, ans, testName, testName):
+                self.added += 1
+                print("Added")
+            else:
+                UpdateFile(f'{active_section}.csv', f"{testName}, {self.rank}, '{ques_text}',{opts},{ans}\n")
+                print("Not Added")
+
+            sleep(0.5)
+            self.rank += 1
+
+
 
     def navigateSections(self, tn):
         sectionList = self.driver.find_elements(By.XPATH, "//*[starts-with(@id, 'sectiondiv_')]/div")
@@ -728,10 +863,12 @@ class Navigator:
         for i in range(50):
             testName = elementWait.WaitForElement(self.driver, By.XPATH,
                                                   '//*[@id="content"]/div/app-result-analysis/div/div[1]/h1',
-                                                  message='193').text[:-7]
+                                                  message='193').text
             if testName:
                 break
             sleep(0.5)
+        else:
+            raise Exception("Test Name not found")
 
         sleep(1)
         driver.execute_script("window.scrollTo(0, 0);")
@@ -752,7 +889,6 @@ class Navigator:
         # fetch.navigateSections(testName) #Currently Using AAlternate method
         fetch.fetchSummary_(testName)
 
-        driver.close()
         driver.switch_to.window(driver.window_handles[0])
 
         # driver.get("https://student.hitbullseye.com/testzone/tests-list/Open%20Tests") #test1
@@ -771,11 +907,11 @@ options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp") # Er
 
 
 # Reattach to the existing browser
-driver = uc.Chrome(options=options)#, headless=True)
+driver = uc.Chrome(options=options, headless=True)
 print("Navigating to the test page...")
 driver.get("https://www.hitbullseye.com/")
-dm = Data.DataManager('Hitbull_Latest.db')
-ds = Data.DataManager('Deepak1.db')
+dm = Data.DataManager('Hitbull_Latest_v1_1.db')
+ds = Data.DataManager('Mukul.db')
 
 navigator = Navigator(driver)
 fetch = Fetch(driver)
@@ -783,16 +919,23 @@ attempt = Attempter(driver)
 
 print("Here-? ")
 
-navigator.Login(user='100028132', pwd='Jakhar@123')
+navigator.Login(user='100029776', pwd='Mani@123')
 
 
 # Search Object
 s = Search('AIzaSyCpdQ6mbYdoEoJljMeBD6nwoIEMQCvh4W0')
 #attempt.attempt_(-1)
+##fetch.fetch(-1)
+
 # dm.close()
 input()
 
+#FETCHALL
+user_dic = {'100028132': 'Jakhar@123', '8252234934': 'Ayu@2609.', '100031465': 'AB4683', '100028765': '5859A8'}
 
+for key, value in user_dic.items():
+    navigator.Login(user=key, pwd=value)
+    fetch.fetch(-1)
 
 #Improve Memory Efficiency. Close PIL image Objects.
 #Show the Number of questions added after fetching the summary.

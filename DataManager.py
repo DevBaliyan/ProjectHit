@@ -287,7 +287,7 @@ class DataManager:
             db_opts_norm = [normalise(opt) for opt in db_opts_list]
             if sorted(given_opts_norm) == sorted(db_opts_norm) and normalise(db_question) == q_norm:
                 ans_norm = normalise(db_answer)
-                return norm_to_idx.get(ans_norm)
+                return norm_to_idx.get(ans_norm) + 1
         return None
 
     def close(self):
