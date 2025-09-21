@@ -843,6 +843,13 @@ class Navigator:
             print('OpenYourSummary')
             del element
 
+    def Logout(self):
+        driver.find_element(By.XPATH, '//*[@id="userDropdown"]').click()
+        logout_btn = WebDriverWait(self.driver, 15).until(EC.element_to_be_clickable((By.PARTIAL_LINK_TEXT, 'Log Out')))
+        sleep(0.5)
+        logout_btn.click()
+
+
     def openTestSummary(self):
         # elementWait.WaitForElement(self.driver, By.CLASS_NAME, "mk-result-btn-n-design", message='178')
 
@@ -936,6 +943,8 @@ user_dic = {'100028132': 'Jakhar@123', '8252234934': 'Ayu@2609.', '100031465': '
 for key, value in user_dic.items():
     navigator.Login(user=key, pwd=value)
     fetch.fetch(-1)
+    navigator.Logout()
+    sleep(10)
 
 #Improve Memory Efficiency. Close PIL image Objects.
 #Show the Number of questions added after fetching the summary.
