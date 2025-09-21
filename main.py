@@ -84,7 +84,7 @@ class Search:
             mime_type="image/png"
         )
 
-    def SingleThinking(self, searchQuery):
+    def SingleThinking(self, searchQuery, customPrompt=None):
         """Send text + images to Gemini and stream response"""
         parts = []
         for item in searchQuery:
@@ -115,7 +115,7 @@ Sequence: question text; optional "Question Context Images:" + image objects; "O
 Rules:
 Consider all text and images.
 Select a single best option.
-Output one digit (1–8) only. No letters, words, or extra text."""),
+Output one digit (1–8) only. No letters, words, or extra text.""" if customPrompt is None else customPrompt),
             ],
         )
 
@@ -256,10 +256,11 @@ class Attempter:
         return
 
 
-    def attempt(self, tn):
+    def attempt(self, tn, qNo=0):
 
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         totalQues = len(quesList)
+        self.rank = qNo if qNo else self.rank
 
         while True:
 
@@ -324,7 +325,7 @@ class Attempter:
             parent_div = self.driver.find_element(By.ID, f'answer_area_{self.rank}')
             tables = parent_div.find_elements(By.TAG_NAME, "table")
             opts = []
-            self.searchQuery.append("Options: ")
+            self.searchQuery[-1] = self.searchQuery[-1] + "\n\nOptions: \n"
 
             for optionIndex, el in enumerate(tables):
                 txt = el.text.strip()
@@ -366,18 +367,35 @@ class Attempter:
             if correctRank is None:
                 testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #active_section
                 try:
-                    correctRank = s.SingleThinking(self.searchQuery) - 1
+                    correctRank = s.SingleThinking(self.searchQuery) -1
+                    print('1st Try-', correctRank)
+                    #print(s.v1) #test
                     if correctRank > len(tables) - 1:
-                        self.searchQuery.insert(0, 'REMEMBER YOU MUST ONLY RETURN RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Each Option Start with Option followed by rank')
-                        correctRank = s.SingleThinking(self.searchQuery) - 1
+                        print('Inside If')
+                        while self.searchQuery:
+                            print(self.searchQuery[0][:10])
+                            if 'Option' not in self.searchQuery.pop(0)[:8]:
+                                print('Removed 0')
+                            else:
+                                print('Broken')
+                                break
+
+                        self.searchQuery.append(f'LLM OUTPUT/RESPONSE: {correctRank + 1}')
+                        print(s.res)
+                        correctRank = s.SingleThinking(self.searchQuery,
+                                                       'OUTPUT MUST BE THE RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Here I am inputting Options and LLM Response. '
+                                                       'Identify the rank of the Option. Consider ranks starting from 1.') - 1
+                        #? #update #idea I think I can use chat history for a kind of fine-tuned model to return just rank.
+                        print('2nd Try-', correctRank)
+                        #print(s.res) #test
                         if correctRank > len(tables) - 1:
                             print('Trying If any element matches the rank;- ')
                             correctRank = correctRank + 1
-                            correctRank = opts.index(correctRank)
+                            correctRank = opts.index(str(correctRank))
                             if correctRank > len(tables) - 1:
                                 raise IndexError #change #update
 
-
+                #IF API Limit is reached or any similar error from Client Side
                 except genai.errors.ClientError as e:
                     print(e)
                     input('Continue ? ')
@@ -387,16 +405,22 @@ class Attempter:
                 # return # test #temp
 
 
+            #select Correct Option by fetching the correct rank from the table
             tables[correctRank].find_element(By.NAME, f'radio_{self.rank}').click()
 
             sleep(0.5)
-            # ---- Save Data ----
+
+            # ---- Click Save And Next Button ----
             elementWait.WaitForElement(
                 self.driver, By.LINK_TEXT, 'Save & Next', message='134'
             ).click()
 
             sleep(0.5)
             self.rank += 1
+
+            #Break If the function attempt was called with a value of qNo. Might be needed for just one question.
+            if qNo:
+                break
 
 
 # noinspection PyUnboundLocalVariable
@@ -691,3 +715,4 @@ input()
 
 
 #Improve Memory Efficiency. Close PIL image Objects.
+#Show Number of questions added after fetch summary.
