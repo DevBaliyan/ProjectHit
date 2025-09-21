@@ -74,7 +74,8 @@ class Search:
         self.client = genai.Client(api_key=api_key)
         self.model = "gemini-2.5-flash"
 
-    def pil_to_part(self, image: Image.Image) -> types.Part:
+    @staticmethod
+    def pil_to_part(image: Image.Image) -> types.Part:
         """Convert a PIL image to a genai Part using bytes."""
         buf = BytesIO()
         image.save(buf, format="PNG")
@@ -91,7 +92,7 @@ class Search:
             if isinstance(item, str):
                 parts.append(types.Part.from_text(text=item))
             elif isinstance(item, Image.Image):
-                parts.append(self.pil_to_part(item))
+                parts.append(Search.pil_to_part(item))
             else:
                 raise TypeError(f"Unsupported type: {type(item)}")
 
@@ -715,4 +716,4 @@ input()
 
 
 #Improve Memory Efficiency. Close PIL image Objects.
-#Show Number of questions added after fetch summary.
+#Show the Number of questions added after fetching the summary.
