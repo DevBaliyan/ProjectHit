@@ -38,7 +38,7 @@ def hsh(img: Image.Image) -> str:
     return hashlib.md5(buf.getvalue()).hexdigest()
 
 
-def script():
+def script_OLD():
     driver.execute_script('''document.addEventListener("mouseleave", (event) => event.stopImmediatePropagation(), true);
     document.addEventListener("mouseout", (event) => event.stopImmediatePropagation(), true);
 
@@ -47,6 +47,78 @@ def script():
         });
     console.log(`Done`);''')
 
+
+def script(driver):
+    return #test
+    driver.execute_script(
+        """
+        // Basic mouse event blocking
+        document.addEventListener("mouseleave", (event) => event.stopImmediatePropagation(), true);
+        document.addEventListener("mouseout", (event) => event.stopImmediatePropagation(), true);
+
+        // Make fullscreenElement appear truthy (note: typically this returns an element or null)
+        Object.defineProperty(document, 'fullscreenElement', {
+          get: function() { return true; }
+        });
+
+        console.log('Done');
+
+        // Force visibility APIs to always report "visible"
+        Object.defineProperty(document, "hidden", {
+          get: function () { return false; }
+        });
+        Object.defineProperty(document, "visibilityState", {
+          get: function () { return "visible"; }
+        });
+
+        // Prevent sites from listening to visibility / focus / blur / mouse leave/out events
+        const blockedEvents = [
+          "visibilitychange",
+          "blur",
+          "focus",
+          "mouseleave",
+          "mouseout",
+          "lostpointercapture"
+        ];
+
+        const stopEvent = (e) => {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        };
+
+        blockedEvents.forEach(eventName => {
+          window.addEventListener(eventName, stopEvent, true);
+          document.addEventListener(eventName, stopEvent, true);
+        });
+
+        // Prevent redirection if page is hidden
+        const originalAssign = window.location.assign;
+        const originalReplace = window.location.replace;
+
+        window.location.assign = function (url) {
+          if (document.hidden) {
+            console.log("Blocked redirect to:", url);
+          } else {
+            return originalAssign.call(window.location, url);
+          }
+        };
+
+        window.location.replace = function (url) {
+          if (document.hidden) {
+            console.log("Blocked replace to:", url);
+          } else {
+            return originalReplace.call(window.location, url);
+          }
+        };
+
+        // Expose manual triggers for Selenium
+        window.triggerEvent = function (name) {
+          let ev = new Event(name, { bubbles: true, cancelable: true });
+          document.dispatchEvent(ev);
+          window.dispatchEvent(ev);
+        };
+        """
+    )
 
 def UpdateFile(filename, data):
     with open(filename, 'a', encoding='utf-8') as f:
@@ -119,13 +191,13 @@ Select a single best option.
 Output one digit (1–8) only. No letters, words, or extra text.""" if customPrompt is None else customPrompt),
             ],
         )
-
         response = self.client.models.generate_content(
             model=self.model,
             contents=contents,
             config=generate_content_config,
         )
         self.res = response
+        self.con = contents
         try:
             result = json.loads(response.text)['response']
         except KeyError:
@@ -259,6 +331,8 @@ class Attempter:
 
     def attempt(self, tn, qNo=0):
 
+        script(driver)
+
         quesList = self.driver.find_elements(By.CSS_SELECTOR, "div.buttonslist")
         totalQues = len(quesList)
         self.rank = qNo if qNo else self.rank
@@ -326,12 +400,15 @@ class Attempter:
             parent_div = self.driver.find_element(By.ID, f'answer_area_{self.rank}')
             tables = parent_div.find_elements(By.TAG_NAME, "table")
             opts = []
-            self.searchQuery[-1] = self.searchQuery[-1] + "\n\nOptions: \n"
+            self.searchQuery.append('Options: ')
 
+            onlyImagesInOptions = True
             for optionIndex, el in enumerate(tables):
                 txt = el.text.strip()
+                self.searchQuery.append(f"Option {optionIndex+1}: ")
                 if txt:
-                    self.searchQuery.append(f"Option {optionIndex+1}: {txt}")
+                    onlyImagesInOptions = False
+                    self.searchQuery.append(txt)
                     # Option text, but may also contain inline images
                     option_imgs = el.find_elements(By.TAG_NAME, "img")
                     if option_imgs:
@@ -368,7 +445,9 @@ class Attempter:
             if correctRank is None:
                 testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #active_section
                 try:
-                    correctRank = s.SingleThinking(self.searchQuery) -1
+                    print('only----', onlyImagesInOptions)
+                    correctRank = (s.SingleThinking(self.searchQuery) if not onlyImagesInOptions else \
+                        s.SingleThinking(attempt.searchQuery, 'Options Contain images. Output must be the rank of correct option.')) -1
                     print('1st Try-', correctRank)
                     #print(s.v1) #test
                     if correctRank > len(tables) - 1:
@@ -385,7 +464,7 @@ class Attempter:
                         print(s.res)
                         correctRank = s.SingleThinking(self.searchQuery,
                                                        'OUTPUT MUST BE THE RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Here I am inputting Options and LLM Response. '
-                                                       'Identify the rank of the Option. Consider ranks starting from 1.') - 1
+                                                       'Identify the rank of the Option. Consider ranks starting from 1.')- 1
                         #? #update #idea I think I can use chat history for a kind of fine-tuned model to return just rank.
                         print('2nd Try-', correctRank)
                         #print(s.res) #test
@@ -688,7 +767,7 @@ options = uc.ChromeOptions()  # .add_experimental_option("excludeSwitches", ["en
 # options.add_experimental_option("excludeSwitches", ["enable-automation", "enable-logging"])
 options.add_argument("--start-maximized")
 options.add_argument("--disable-popup-blocking")
-options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp") # Error if the directory is corrupt ChromeDev
+options.add_argument(r"--user-data-dir=D:\Python\ProjectAutomation\DevExp") # Error if the directory is corrupt DevExp ChromeDev
 
 
 # Reattach to the existing browser
@@ -696,7 +775,7 @@ driver = uc.Chrome(options=options)#, headless=True)
 print("Navigating to the test page...")
 driver.get("https://www.hitbullseye.com/")
 dm = Data.DataManager('Hitbull_Latest.db')
-ds = Data.DataManager('Deepak.db')
+ds = Data.DataManager('Deepak1.db')
 
 navigator = Navigator(driver)
 fetch = Fetch(driver)
