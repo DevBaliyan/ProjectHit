@@ -1,3 +1,7 @@
+#TASKLIST
+#Update Database Schema to handle Input type question.
+
+
 import undetected_chromedriver as uc
 
 # from selenium import webdriver
@@ -23,6 +27,8 @@ import json
 from google import genai
 from google.genai import types
 # from types import MethodType
+import random
+
 
 class OptionFetchError(Exception):
     """Exception raised when unable to fetch options from the page"""
@@ -266,11 +272,11 @@ class Attempter:
         sleep(1)
         if test == -1:
             testPaths = self.driver.find_elements(By.LINK_TEXT, 'Resume Test') or self.driver.find_elements(By.LINK_TEXT, 'Start Now')
-            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
-            sleep(1)
-
             if not testPaths:
                 return
+
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
+            sleep(1)
 
             testPaths[0].click()
             testName = WebDriverWait(self.driver, 10).until(
@@ -295,10 +301,43 @@ class Attempter:
             self.attempt_(-1)
 
 
+        elif isinstance(test, int): #New #test #change
+##            testPaths = self.driver.find_elements(By.LINK_TEXT, 'Resume Test') or self.driver.find_elements(By.LINK_TEXT, 'Start Now')[test:] #temp
+            testPaths = self.driver.find_elements(By.LINK_TEXT, 'Start Now')[test:]
+            if not testPaths:
+                return
+
+            self.driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", testPaths[0])
+            sleep(1)
+
+            testPaths[0].click()
+            testName = WebDriverWait(self.driver, 10).until(
+                EC.presence_of_element_located((By.XPATH, '//*[@id="firstpage"]/table/tbody/tr[1]/td/table/tbody/tr/td[2]'))).text
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.LINK_TEXT, 'Next >>'))).click()
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.ID, 'disclaimer'))).click()
+            self.driver.find_element(By.NAME, 'start').click()
+
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
+            sleep(0.5)
+            print(self.driver.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0"))
+            WebDriverWait(self.driver, 5).until(
+                lambda d: d.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0")
+            )
+
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.CLASS_NAME, 'current_qno')))
+            WebDriverWait(self.driver, 10).until(EC.presence_of_element_located((By.ID, 'floatingWindow'))).click()
+
+            self.attempt(testName)
+            sleep(0.5)
+            #input('Continue- ') #test
+            self.attempt_(test)
+            return
+
+
         tests = self.driver.find_elements(By.XPATH,
                                           '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr/td[1]')
         testPaths = self.driver.find_elements(By.XPATH,
-                                              '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr/td[3]')
+                                             '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr/td[3]')
         tests.pop(0)
         testPaths.pop(0)
         tests = list(map(lambda el: el.text, tests))
@@ -316,7 +355,7 @@ class Attempter:
                 raise Exception(f"Test {test} not found!")
 
 
-        elif isinstance(test, int):
+        elif isinstance(test, int) and False: #Temp Change: and False
             if status[test] == 'Start Now':
                 testPaths[test].find_element(By.TAG_NAME, 'a').click()
                 print('Starting- ')
@@ -401,6 +440,7 @@ class Attempter:
             parent_div = self.driver.find_element(By.ID, f'answer_area_{self.rank}')
             tables = parent_div.find_elements(By.TAG_NAME, "table")
             opts = []
+            lengthBeforeOptions = len(self.searchQuery)
             self.searchQuery.append('Options: ')
 
             onlyImagesInOptions = True
@@ -440,35 +480,33 @@ class Attempter:
                         print(e)
                         opts.append("")
 
+
             correctRank = dm.fetchAnswerRank_(ques_text, opts) or ds.fetchAnswerRank_(ques_text, opts)
+            self.ques_text, self.opts, self.correctRank = ques_text, opts, correctRank#Debugging
+            testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #Temps
             sleep(0.5)
             print(correctRank)
             if not correctRank:
                 testName = tn + ' ' + driver.find_element('css selector', 'a.section_change.active').text #active_section
                 try:
                     print('only----', onlyImagesInOptions)
-                    correctRank = (s.SingleThinking(self.searchQuery) if not onlyImagesInOptions else \
+                    correctRank = (s.SingleThinking(self.searchQuery) if not onlyImagesInOptions else
                         s.SingleThinking(attempt.searchQuery, 'Options Contain images. Output must be the rank of correct option.'))
                     print('1st Try-', correctRank)
                     #print(s.v1) #test
-                    if correctRank > len(tables):
+                    if correctRank > len(tables) and len(tables):
                         print('Inside If')
-                        while self.searchQuery:
-                            print(self.searchQuery[0][:10])
-                            if 'Option' not in self.searchQuery.pop(0)[:8]:
-                                print('Removed 0')
-                            else:
-                                print('Broken')
-                                break
+                        print(self.searchQuery[lengthBeforeOptions+1:])
 
                         self.searchQuery.append(f'LLM OUTPUT/RESPONSE: {correctRank}')
                         print(s.res)
-                        correctRank = s.SingleThinking(self.searchQuery,
+                        correctRank = s.SingleThinking(self.searchQuery[lengthBeforeOptions+1:],
                                                        'OUTPUT MUST BE THE RANK OF THE CORRECT OPTION AND NOT ANYTHING ELSE. Here I am inputting Options and LLM Response. '
                                                        'Identify the rank of the Option. Consider ranks starting from 1.')
                         #? #update #idea I think I can use chat history for a kind of fine-tuned model to return just rank.
                         print('2nd Try-', correctRank)
                         #print(s.res) #test
+                        
                         if correctRank > len(tables):
                             print('Trying If any element matches the rank;- ')
                             correctRank = opts.index(str(correctRank))
@@ -480,17 +518,25 @@ class Attempter:
                     print(e)
                     input('Continue ? ')
                     correctRank = s.SingleThinking(self.searchQuery)
+                if tables:
+                    correctIndex = correctRank - 1
+                    ds.addQuestionFromSummary(ques_text, opts, opts[correctIndex], testName, testName) #changed
+                    self.addedTo_ds += 1
+                    print('Added- ', self.searchQuery, correctRank)
+                else:
+                    print("No Options, Maybe a input type question.")
+
+
+            sl = int(15 + random.random()*25)
+            # print('Sleeping for', sl)
+            # sleep(sl)  #??! #sleep
+            if tables:
                 correctIndex = correctRank - 1
-                ds.addQuestionFromSummary(ques_text, opts, opts[correctIndex], testName, testName)
-                self.addedTo_ds += 1
-                print('Added- ', self.searchQuery, correctRank)
-                # return # test #temp
-
-
-            #select Correct Option by fetching the correct rank from the table
-            correctIndex = correctRank - 1
-            tables[correctIndex].find_element(By.NAME, f'radio_{self.rank}').click()
-
+                tables[correctIndex].find_element(By.NAME, f'radio_{self.rank}').click()
+            else:
+                parent_div.find_element(By.TAG_NAME, 'input').clear() #temp
+                parent_div.find_element(By.TAG_NAME, 'input').send_keys(correctRank) #new #test #SendingRankNotIndex
+                print('Input Type')
             sleep(0.5)
 
             # ---- Click Save And Next Button ----
@@ -850,61 +896,6 @@ class Navigator:
         logout_btn.click()
 
 
-    def openTestSummary(self):
-        # elementWait.WaitForElement(self.driver, By.CLASS_NAME, "mk-result-btn-n-design", message='178')
-
-        elementWait.WaitForElement(self.driver, By.CLASS_NAME, "mk-result-btn-n-design", message="180 List not loaded")
-        testList = self.driver.find_elements(By.CLASS_NAME, "mk-result-btn-n-design")
-        if self.currentTest >= len(testList):
-            print(self.currentTest, len(testList), "BREAK")
-            return
-
-        sleep(0.8)
-        i = testList[self.currentTest]
-        # driver.execute_script("arguments[0].scrollIntoView(true);", i)
-        driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", i)
-        sleep(2)
-        i.click()
-
-        testName = ''
-        for i in range(50):
-            testName = elementWait.WaitForElement(self.driver, By.XPATH,
-                                                  '//*[@id="content"]/div/app-result-analysis/div/div[1]/h1',
-                                                  message='193').text
-            if testName:
-                break
-            sleep(0.5)
-        else:
-            raise Exception("Test Name not found")
-
-        sleep(1)
-        driver.execute_script("window.scrollTo(0, 0);")
-        elementWait.WaitForElement(self.driver, By.XPATH,
-                                   '//*[@id="content"]/div/app-result-analysis/div/div[2]/div/div[2]/div[1]/div/div[1]/a',
-                                   message='197').click()
-        sleep(2)
-
-        # Summary Opens in a new Tab. Refresh the current tab to improve Efficiency
-        driver.get("https://student.hitbullseye.com/testzone/tests-list/Open%20Tests")  # test1 ?
-
-        # Switch to Summary tab and open summary and finally fetch the summary
-        driver.switch_to.window(driver.window_handles[-1])
-        elementWait.WaitForElement(driver, By.XPATH,
-                                   '/html/body/table/tbody/tr/td/form/table/tbody/tr[1]/td/table/tbody/tr/td/div[3]/div[2]/input',
-                                   message='201').click()
-        elementWait.WaitForElement(driver, By.XPATH, '//*[@id="qno_1"]/table/tbody/tr[1]/td', message='202')
-        # fetch.navigateSections(testName) #Currently Using AAlternate method
-        fetch.fetchSummary_(testName)
-
-        driver.switch_to.window(driver.window_handles[0])
-
-        # driver.get("https://student.hitbullseye.com/testzone/tests-list/Open%20Tests") #test1
-        sleep(1)
-
-        self.currentTest += 1
-        fetch.rank, fetch.added = 1, 0
-
-
 # Driver Code
 options = uc.ChromeOptions()  # .add_experimental_option("excludeSwitches", ["enable-automation", "enable-logging"])
 # options.add_experimental_option("excludeSwitches", ["enable-automation", "enable-logging"])
@@ -926,7 +917,7 @@ attempt = Attempter(driver)
 
 print("Here-? ")
 
-navigator.Login(user='100029776', pwd='Mani@123')
+# navigator.Login(user='100029776', pwd='Mani@123')
 
 
 # Search Object
@@ -936,14 +927,35 @@ s = Search('AIzaSyCpdQ6mbYdoEoJljMeBD6nwoIEMQCvh4W0')
 
 # dm.close()
 input()
-
+{
+    '100029776': 'Mani@123', #Chaudhary
+    '8252234934': 'Ayu@2609.', #Depression
+    '100031465': 'AB4683', #Gaurav
+    '100028765': '5859A8', #Ujjwal
+    '100028132': 'Jakhar@123', #Deepak
+    '100031884': '3EDBF1', #Mukul
+    '100031057': '389145', #Bhanot
+    '100031298': '83DB75', #Parate
+    '100031230': 'BF1A33',
+    '100032373': "6B8B51", #Mahir Sajad
+    '100027133': '1807@LPU', #Arman
+    '100199075': 'AA7F71', #Shubham
+}
 #FETCHALL
-user_dic = {'100028132': 'Jakhar@123', '8252234934': 'Ayu@2609.', '100031465': 'AB4683', '100028765': '5859A8'}
+user_dic = {'100031298': '83DB75', #Parate
+            '100199075': 'AA7F71', #Shubham
+    }
+
 
 for key, value in user_dic.items():
     navigator.Login(user=key, pwd=value)
-    fetch.fetch(-1)
+    # fetch.fetch(-1)
+    # fetch.currentTestIndex = 0
+
+    attempt.attempt_(-1) #change #test
+
     navigator.Logout()
+
     sleep(10)
 
 #Improve Memory Efficiency. Close PIL image Objects.
