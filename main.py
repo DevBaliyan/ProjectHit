@@ -1,6 +1,7 @@
 #TASKLIST
 #Update Database Schema to handle Input type question.
-
+# import runpy
+# runpy.run_path(r'C:\Users\Devba\PycharmProjects\HitbullAutomation\.venv\Scripts\activate_this.py')
 
 import undetected_chromedriver as uc
 
@@ -55,7 +56,7 @@ def script_OLD():
 
 
 def script(driver):
-    return #test
+
     driver.execute_script(
         """
         // Basic mouse event blocking
@@ -265,8 +266,7 @@ class Attempter:
     def attempt_(self, test):
         WebDriverWait(self.driver, 20).until(
             EC.presence_of_element_located(
-                (By.XPATH,
-                 '//*[@id="content"]/div/app-tests-list-secure/div/div[2]/div[1]/div[3]/div/div/table/tr[2]/td[3]')
+                (By.CLASS_NAME, 'details')
             )
         )
         sleep(1)
@@ -529,10 +529,11 @@ class Attempter:
 
             sl = int(15 + random.random()*25)
             # print('Sleeping for', sl)
-            # sleep(sl)  #??! #sleep
+            sleep(sl)  #??! #sleep
             if tables:
                 correctIndex = correctRank - 1
                 tables[correctIndex].find_element(By.NAME, f'radio_{self.rank}').click()
+
             else:
                 parent_div.find_element(By.TAG_NAME, 'input').clear() #temp
                 parent_div.find_element(By.TAG_NAME, 'input').send_keys(correctRank) #new #test #SendingRankNotIndex
@@ -868,7 +869,8 @@ class Navigator:
             lambda d: d.execute_script("return typeof jQuery === 'undefined' || jQuery.active === 0")
         )
         try:
-            elementWait.WaitForElement(self.driver, By.XPATH, '//*[@id="pageid-1"]/header/div/div/div[3]/ul/li[1]/a', message='160').click()
+            #elementWait.WaitForElement(self.driver, By.XPATH, '//*[@id="pageid-1"]/header/div/div/div[3]/ul/li[1]/a', message='160').click()
+            driver.execute_script('opeloginremote();')
             sleep(1)
             self.driver.find_element(By.NAME, "username").send_keys(f'{user}\t{pwd}\n')
             print('Entered')
@@ -921,32 +923,39 @@ print("Here-? ")
 
 
 # Search Object
-s = Search('API_KEY')
+s = Search('AIzaSyCpdQ6mbYdoEoJljMeBD6nwoIEMQCvh4W0')
 #attempt.attempt_(-1)
 ##fetch.fetch(-1)
 
 # dm.close()
 input()
-{
+# {
+#     '100029776': 'Mani@123', #Chaudhary
+#     '8252234934': 'Ayu@2609.', #Depression
+#     '100031465': 'AB4683', #Gaurav
+#     '100028765': '5859A8', #Ujjwal
+#     '100028132': 'Jakhar@123', #Deepak
+#     '100031884': '3EDBF1', #Mukul
+#     '100031057': '389145', #Bhanot
+#     '100031298': '83DB75', #Parate
+#     '100031230': 'BF1A33',
+#     '100032373': "6B8B51", #Mahir Sajad
+#     '100027133': '1807@LPU', #Arman
+#     '100199075': 'AA7F71', #Shubham
+#     '100031625': '069808', #Abdul
+# }
+#FETCHALL
+
+user_dic = {
+    '100031625': '069808',
+    '100031240': '8A867C',
     '100029776': 'Mani@123', #Chaudhary
-    '8252234934': 'Ayu@2609.', #Depression
-    '100031465': 'AB4683', #Gaurav
-    '100028765': '5859A8', #Ujjwal
-    '100028132': 'Jakhar@123', #Deepak
-    '100031884': '3EDBF1', #Mukul
-    '100031057': '389145', #Bhanot
-    '100031298': '83DB75', #Parate
-    '100031230': 'BF1A33',
     '100032373': "6B8B51", #Mahir Sajad
     '100027133': '1807@LPU', #Arman
-    '100199075': 'AA7F71', #Shubham
-}
-#FETCHALL
-user_dic = {'100031298': '83DB75', #Parate
-            '100199075': 'AA7F71', #Shubham
     }
 
-
+# user_dic = {'100031230': 'BF1A33'}
+# user_dic = {'100030576': '4A45CA'}
 for key, value in user_dic.items():
     navigator.Login(user=key, pwd=value)
     # fetch.fetch(-1)

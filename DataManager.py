@@ -168,7 +168,7 @@ class DataManager:
             # Similarity check with same options
             if db_options_set == options_set:
                 similarity = difflib.SequenceMatcher(None, question.lower(), db_question.lower()).ratio()
-                if similarity > 0.99:
+                if similarity > 0.995:
                     similar_questions.append((db_question, similarity))
 
         if similar_questions:
