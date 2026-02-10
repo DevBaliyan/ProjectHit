@@ -923,35 +923,10 @@ print("Here-? ")
 
 
 # Search Object
-s = Search('AIzaSyCpdQ6mbYdoEoJljMeBD6nwoIEMQCvh4W0')
-#attempt.attempt_(-1)
-##fetch.fetch(-1)
-
-# dm.close()
+s = Search('API_KEY')
 input()
-# {
-#     '100029776': 'Mani@123', #Chaudhary
-#     '8252234934': 'Ayu@2609.', #Depression
-#     '100031465': 'AB4683', #Gaurav
-#     '100028765': '5859A8', #Ujjwal
-#     '100028132': 'Jakhar@123', #Deepak
-#     '100031884': '3EDBF1', #Mukul
-#     '100031057': '389145', #Bhanot
-#     '100031298': '83DB75', #Parate
-#     '100031230': 'BF1A33',
-#     '100032373': "6B8B51", #Mahir Sajad
-#     '100027133': '1807@LPU', #Arman
-#     '100199075': 'AA7F71', #Shubham
-#     '100031625': '069808', #Abdul
-# }
-#FETCHALL
 
 user_dic = {
-    '100031625': '069808',
-    '100031240': '8A867C',
-    '100029776': 'Mani@123', #Chaudhary
-    '100032373': "6B8B51", #Mahir Sajad
-    '100027133': '1807@LPU', #Arman
     }
 
 # user_dic = {'100031230': 'BF1A33'}
